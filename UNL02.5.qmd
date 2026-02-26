@@ -1,0 +1,393 @@
+---
+title: "UNL02"
+format: pdf
+editor: visual
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(afex)
+library(BayesFactor)
+library(apa)
+library(papaja)
+library(emmeans)
+library(rstatix)
+options(scipen = 999)
+load("UNL02.5_proc_data.RData")
+# function to force scientific formatting of numbers (used for large BFs)
+changeSciNot <- function(n) {
+  output <- format(n, scientific = TRUE, digits = 2) #Transforms the number into scientific notation even if small
+  output <- sub("e", "x10^", output) #Replace e with 10^
+  output <- sub("\\+0?", "", output) #Remove + symbol and leading zeros on exponent, if > 1
+  output <- sub("-0?", "-", output) #Leaves - symbol but removes leading zeros on exponent, if < 1
+  output <- paste0(output,"^")
+  # output = strsplit(output, "^", fixed = TRUE)
+  # output = paste0(output[[1]][1],"^", output[[1]][2], "^")
+  output
+}
+
+# function to extract and report BFs with error %s
+report_BF_and_error <- function(BF_in, sci_not = TRUE, hyp = "alt"){
+  
+  if (hyp == "alt") {
+    BF_notation = "BF~10~ = "
+  } else if (hyp == "null") {
+    BF_notation = "BF~01~ = "
+  }
+  
+  if (sci_not == TRUE) {
+    BF_value = changeSciNot(extractBF(BF_in)$bf) # change to sci notation
+  } else {
+    BF_value = round(extractBF(BF_in)$bf,2) # otherwise round
+  }
+  
+  paste0(BF_notation, 
+         BF_value, 
+         " &plusmn; ", 
+         round(100*extractBF(BF_in)$error,2), 
+         "%")
+}
+
+```
+
++-------------+---------------------------+---------------------------+---------------------------+---------------------------+
+| Group       | Stage 1 (6 BLOCKS)        | Stage 2 (3 BLOCKS)        | Stage 3 (1 BLOCK)         | Stage 4 (5 BLOCKS)        |
++:============+:=========================:+:=========================:+:=========================:+:=========================:+
+| C-C         | AX - O1                   | AX - O1                   | AX - O1                   | 0.8 AX - O1 / 0.2 AY - O2 |
+|             |                           |                           |                           |                           |
+|             | AY - O1                   | AY - O1                   | AY - O1                   | 0.2 BX - O1 / 0.8 BY - O2 |
+|             |                           |                           |                           |                           |
+|             | BX - O2                   | BX - O2                   | BX - O2                   |                           |
+|             |                           |                           |                           |                           |
+|             | BY - O2                   | BY - O2                   | BY - O2                   |                           |
++-------------+---------------------------+---------------------------+---------------------------+---------------------------+
+| C-4U        | AX - O1                   | AX - O1                   | 0.8 AX - O1 / 0.2 AX - O2 | 0.8 AX - O1 / 0.2 AY - O2 |
+|             |                           |                           |                           |                           |
+|             | AY - O1                   | AY - O1                   | 0.8 AY - O1 / 0.2 AY - O2 | 0.2 BX - O1 / 0.8 BY - O2 |
+|             |                           |                           |                           |                           |
+|             | BX - O2                   | BX - O2                   | 0.8 BX - O2 / 0.2 BX - O1 |                           |
+|             |                           |                           |                           |                           |
+|             | BY - O2                   | BY - O2                   | 0.8 BY - O2 / 0.2 BY - O1 |                           |
++-------------+---------------------------+---------------------------+---------------------------+---------------------------+
+| C-4U        | AX - O1                   | 0.8 AX - O1 / 0.2 AX - O2 | 0.8 AX - O1 / 0.2 AX - O2 | 0.8 AX - O1 / 0.2 AY - O2 |
+|             |                           |                           |                           |                           |
+|             | AY - O1                   | 0.8 AY - O1 / 0.2 AY - O2 | 0.8 AY - O1 / 0.2 AY - O2 | 0.2 BX - O1 / 0.8 BY - O2 |
+|             |                           |                           |                           |                           |
+|             | BX - O2                   | 0.8 BX - O2 / 0.2 BX - O1 | 0.8 BX - O2 / 0.2 BX - O1 |                           |
+|             |                           |                           |                           |                           |
+|             | BY - O2                   | 0.8 BY - O2 / 0.2 BY - O1 | 0.8 BY - O2 / 0.2 BY - O1 |                           |
++-------------+---------------------------+---------------------------+---------------------------+---------------------------+
+| U-U         | 0.8 AX - O1 / 0.2 AX - O2 | 0.8 AX - O1 / 0.2 AX - O2 | 0.8 AX - O1 / 0.2 AX - O2 | 0.8 AX - O1 / 0.2 AY - O2 |
+|             |                           |                           |                           |                           |
+|             | 0.8 AY - O1 / 0.2 AY - O2 | 0.8 AY - O1 / 0.2 AY - O2 | 0.8 AY - O1 / 0.2 AY - O2 | 0.2 BX - O1 / 0.8 BY - O2 |
+|             |                           |                           |                           |                           |
+|             | 0.8 BX - O2 / 0.2 BX - O1 | 0.8 BX - O2 / 0.2 BX - O1 | 0.8 BX - O2 / 0.2 BX - O1 |                           |
+|             |                           |                           |                           |                           |
+|             | 0.8 BY - O2 / 0.2 BY - O1 | 0.8 BY - O2 / 0.2 BY - O1 | 0.8 BY - O2 / 0.2 BY - O1 |                           |
++-------------+---------------------------+---------------------------+---------------------------+---------------------------+
+
+```{r, include=FALSE}
+#filter participants that reported not enough attention
+training <- filter(training, !pNum %in% notpassed$pNum)
+#Create probable response variable, as we are using the uncertain condition
+training <- training %>%
+  mutate(prob_response = case_when(block >=1 & block <=10 & cue1 == "A" & cue_o_mouse.clicked_name == "o1_image" ~ 1,
+                                   block >=1 & block <=10 & cue1 == "A" & cue_o_mouse.clicked_name == "o2_image" ~ 0, 
+                                   block >=1 & block <=10 & cue1 == "B" & cue_o_mouse.clicked_name == "o1_image" ~ 0,
+                                   block >=1 & block <=10 & cue1 == "B" & cue_o_mouse.clicked_name == "o2_image" ~ 1,
+                                   block > 10 & cue2 == "X" & cue_o_mouse.clicked_name == "o1_image" ~ 1,
+                                   block > 10 & cue2 == "X" & cue_o_mouse.clicked_name == "o2_image" ~ 0,
+                                   block > 10 & cue2 == "Y" & cue_o_mouse.clicked_name == "o1_image" ~ 0,
+                                   block > 10 & cue2 == "Y" & cue_o_mouse.clicked_name == "o2_image" ~ 1))  
+```
+
+# All training phase
+
+```{r, include=FALSE}
+#Plot Training accuracy
+MA_training <- training %>% 
+  group_by(block, stage, condition) %>% 
+  summarise(mean_prob_response = mean(prob_response, na.rm = TRUE),
+            se_accuracy = sd(prob_response, na.rm = TRUE)/sqrt(length(prob_response)))
+```
+
+```{r, echo=FALSE}
+ggplot(MA_training) +
+  geom_point(mapping = aes(x = block, y = mean_prob_response, color = factor(condition, levels = c("C-C", "C-1U", "C-4U", "U-U")))) +
+  geom_line(mapping = aes(x = block, y = mean_prob_response, color = factor(condition, levels = c("C-C", "C-1U", "C-4U", "U-U")))) +
+  geom_errorbar(aes(x= block, y = mean_prob_response, ymin = mean_prob_response-se_accuracy, ymax = mean_prob_response+se_accuracy), color = "black", width=.1,position=position_dodge(0.05)) +
+  geom_vline(xintercept = c(6.5, 9.5, 10.5), linetype = "dashed", color = "black", size = 1) +  # Vertical separator lines
+  #facet_grid(cols = vars(stage), space = "free_x", scales = "free_x") + 
+  scale_x_continuous(name = "Block", breaks = c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)) +
+  scale_y_continuous(name="Proportion of probable responses", limits=c(NA, 1)) +
+  labs(title = "Mean proportion of probable responses on all training phases", color = "Group")+
+  theme_apa()
+```
+
+```{r, include=FALSE}
+#ANOVA
+train <- training %>%
+  group_by (pNum, block, condition) %>%
+  summarise(mean_response = mean(prob_response, na.rm = TRUE))
+train$pNum <- factor(train$pNum)
+train$block <- factor(train$block)
+train$condition <- factor(train$condition)
+ANOVA_train <- aov_car(formula = mean_response ~ condition + Error(pNum/block), data = train)
+print(ANOVA_train)
+
+bay_ANOVA_train <- anovaBF(formula = mean_response ~ condition + block + pNum,
+        data = data.frame(train),
+        whichRandom = "pNum")
+print(bay_ANOVA_train)
+bay_ANOVA_train_int <- bay_ANOVA_train[4]/bay_ANOVA_train[3]
+print(bay_ANOVA_train_int)
+```
+
+```{r, include = FALSE}
+#Simple main effect of group on condition
+SME_group <- train %>%
+  group_by(block) %>%
+  anova_test(mean_response ~ condition) %>%
+  get_anova_table() %>%
+  adjust_pvalue(method = "bonferroni")
+print(SME_group)
+```
+
+```{r, include = FALSE}
+# Marginal means
+ANOVA_train_cond <-emmeans(ANOVA_train, ~condition|block)
+pairs(ANOVA_train_cond, adj = "bonferroni")
+```
+
+A mixed model ANOVA, with the between subjects factor *group* and the within subjects factor *block* found significant both the main effect of *group*, `r apa(ANOVA_train, effect = "condition")`, `r report_BF_and_error(bay_ANOVA_train[2])`, and of *block*,`r apa(ANOVA_train, effect = "block" )`, `r report_BF_and_error(bay_ANOVA_train[1])`) as well as the *group x block* interaction, `r apa(ANOVA_train, effect = "condition:block")`, `r report_BF_and_error(bay_ANOVA_train_int[1])`. Simple main effects showed a significant effect of the *group* in the blocks 2-10 (*F*(`r SME_group[2,3]` , `r SME_group[2,4]`) \> `r SME_group[2,5]`, *p* \< `r SME_group[2,9]`), but not on the rest of blocks.
+
+```{r, include=FALSE}
+stage1 <- filter(training, stage == "stage1")
+stage2 <- filter(training, stage == "stage2")
+stage3 <- filter(training, stage == "stage3")
+stage4 <- filter(training, stage == "stage4")
+```
+
+# Stage 1
+
+```{r, include=FALSE}
+#ANOVA
+resp_s1 <- stage1 %>%
+  group_by (pNum, block, condition) %>%
+  summarise(mean_response = mean(prob_response, na.rm = TRUE))
+resp_s1$block <- factor(resp_s1$block)
+resp_s1$condition <- factor(resp_s1$condition)
+resp_s1$pNum <- factor(resp_s1$pNum)
+ANOVA_resp_s1 <- aov_car(formula = mean_response ~ condition + Error(pNum/block), data = resp_s1)
+print(ANOVA_resp_s1)
+
+bay_ANOVA_resp_s1 <- anovaBF(formula = mean_response ~ condition + block + pNum,
+        data = data.frame(resp_s1),
+        whichRandom = "pNum")
+print(bay_ANOVA_resp_s1)
+bay_ANOVA_resp_s1_int <- bay_ANOVA_resp_s1[4]/bay_ANOVA_resp_s1[3]
+print(bay_ANOVA_resp_s1_int)
+```
+
+```{r, include = FALSE}
+# Marginal means
+ANOVA_s1_cond <-emmeans(ANOVA_resp_s1, ~condition)
+pairs(ANOVA_s1_cond, adj = "bonferroni")
+```
+
+In stage 1 (blocks 1-6), all groups increased in their accuracy. However, groups that received training with certain contingencies in this stage (C-C, C-1U, and C-4U) showed a higher accuracy than group U-U, that received uncertain training on this stage. A mixed methods ANOVA confirmed a significant effect of the *block*, `r apa(ANOVA_resp_s1, effect = "block")`, `r report_BF_and_error(bay_ANOVA_resp_s1[1])` and of the *condition*, `r apa(ANOVA_resp_s1, effect = "condition" )`, `r report_BF_and_error(bay_ANOVA_resp_s1[2])`, but not of the *block x condition* interaction, `r apa(ANOVA_resp_s1, effect = "condition:block")`, `r report_BF_and_error(bay_ANOVA_resp_s1_int[1])`. Bonferroni corrected pariwise comparisons on the condition factor showed that group U-U showed significant differences with the rest of the groups.
+
+# Stage 2
+
+```{r, include=FALSE}
+#ANOVA
+resp_s2 <- stage2 %>%
+  group_by (pNum, block, condition) %>%
+  summarise(mean_response = mean(prob_response, na.rm = TRUE))
+resp_s2$block <- factor(resp_s2$block)
+resp_s2$condition <- factor(resp_s2$condition)
+resp_s2$pNum <- factor(resp_s2$pNum)
+ANOVA_resp_s2 <- aov_car(formula = mean_response ~ condition + Error(pNum/block), data = resp_s2)
+print(ANOVA_resp_s2)
+
+bay_ANOVA_resp_s2 <- anovaBF(formula = mean_response ~ condition + block + pNum,
+        data = data.frame(resp_s2),
+        whichRandom = "pNum")
+print(bay_ANOVA_resp_s2)
+bay_ANOVA_resp_s2_int <- bay_ANOVA_resp_s2[4]/bay_ANOVA_resp_s2[3]
+print(bay_ANOVA_resp_s2_int)
+```
+
+```{r, include=FALSE}
+#Simple comparisons for group
+ANOVA_s2_cond <-emmeans(ANOVA_resp_s2, ~condition)
+pw_ANOVA_s2 <- pairs(ANOVA_s2_cond, adj = "bonferroni")
+print(pw_ANOVA_s2)
+```
+
+In stage 2, groups C-C and C-1U, that still had certain training, continued with a high accuracy, and group U-U, kept with lower accuracy. During this stage, group C-4U, that transitioned into uncertain training, showed a decrease in the accuracy, although maintained a higher level than the U-U group. A mixed model ANOVA find a significant main effect of *group*, `r apa(ANOVA_resp_s2, effect = "condition")`, `r report_BF_and_error(bay_ANOVA_resp_s2[2])`, but not a significant main effect of the *block* (`r apa(ANOVA_resp_s2, effect = "block" )`, `r report_BF_and_error(bay_ANOVA_resp_s2[1])`), nor of the *group x block* interaction, `r apa(ANOVA_resp_s2, effect = "condition:block")`, `r report_BF_and_error(bay_ANOVA_resp_s2_int[1])`. However, bonferroni corrected pairwise comparisons only showed significant differences between group C-C and U-U groups.
+
+# Stage 3
+
+```{r, include=FALSE}
+#ANOVA
+resp_s3 <- stage3 %>%
+  group_by (pNum, condition) %>%
+  summarise(mean_response = mean(prob_response, na.rm = TRUE))
+resp_s3$condition <- factor(resp_s3$condition)
+resp_s3$pNum <- factor(resp_s3$pNum)
+ANOVA_resp_s3 <- aov_car(formula = mean_response ~ condition + Error(pNum), data = resp_s3)
+print(ANOVA_resp_s3)
+
+bay_ANOVA_resp_s3 <- anovaBF(formula = mean_response ~ condition,
+        data = data.frame(resp_s3))
+print(bay_ANOVA_resp_s3)
+```
+
+```{r, include=FALSE}
+#Simple comparisons for group
+ANOVA_s3_cond <-emmeans(ANOVA_resp_s3, ~condition)
+pw_ANOVA_s3 <- pairs(ANOVA_s3_cond, adj = "bonferroni")
+print(pw_ANOVA_s3)
+```
+
+In stage 3 (block 10), all groups but group C-C, received uncertain training. Group C-C showed the higher accuracy and group U-U showed the lower accuracy, and groups C-1U and C-4U showed an intermediate level between the other two. A one-way ANOVA for the *group* showed a significant effect, `r apa(ANOVA_resp_s3, effect = "condition")`, `r report_BF_and_error(bay_ANOVA_resp_s3[1])`. However, Bonferroni corrected pairwise comparisons only showed a significant difference between groups C-C and U-U.
+
+# Stage 4
+
+```{r, include=FALSE}
+#ANOVA
+resp_s4 <- stage4 %>%
+  group_by (pNum, block, condition) %>%
+  summarise(mean_response = mean(prob_response, na.rm = TRUE))
+resp_s4$block <- factor(resp_s4$block)
+resp_s4$condition <- factor(resp_s4$condition)
+resp_s4$pNum <- factor(resp_s4$pNum)
+ANOVA_s4 <- aov_car(formula = mean_response ~ condition + Error(pNum/block), data = resp_s4)
+print(ANOVA_s4)
+
+bay_ANOVA_s4 <- anovaBF(formula = mean_response ~ condition + block + pNum,
+        data = data.frame(resp_s4),
+        whichRandom = "pNum")
+print(bay_ANOVA_s4)
+bay_ANOVA_s4_int <- bay_ANOVA_s4[4]/bay_ANOVA_s4[3]
+print(bay_ANOVA_s4_int)
+```
+
+```{r, include = FALSE}
+# Marginal means
+ANOVA_s4_block <-emmeans(ANOVA_s4, ~block)
+pw_ANOVA_S4_block <- pairs(ANOVA_s4_block, adj = "bonferroni")
+pw_ANOVA_S4_block<- summary(pw_ANOVA_S4_block)
+print(pw_ANOVA_S4_block)
+```
+
+On the final stage (block 11-15), where all groups received a change in the contingencies (AX-O1, BX-O1, AY-O2, BY-02). On the first trial of this stage, all groups showed a similar low level of accuracy, and a similar increase throughout the blocks, although the U-U group showed lower accuracy than the rest. However, a mixed ANOVA with the factors *group* and *block* showed only a significant effect of the *block* (`r apa(ANOVA_s4, effect = "block" )`, `r report_BF_and_error(bay_ANOVA_s4[1])`), but not of the *group* (`r apa(ANOVA_s4, effect = "condition" )`, `r report_BF_and_error(bay_ANOVA_s4[2])`), nor of the *group x block* interaction (`r apa(ANOVA_s4, effect = "condition:block")`, `r report_BF_and_error(bay_ANOVA_s4_int[1])`).
+
+## Stage 4 frecuent trials
+
+```{r, include=FALSE}
+#select the rare trials
+stage4_frecuent <- filter(stage4, !((cue1 == "A") & (cue2 == "Y")) | ((cue1 == "B") & (cue2 == "X")))
+```
+
+```{r, include=FALSE}
+M_s4_frec <- stage4_frecuent %>% 
+  group_by(condition, block) %>%
+  summarise(mean_acc = mean(correct_answer, na.rm = TRUE),
+            se_accuracy = sd(correct_answer, na.rm = TRUE)/sqrt(length(correct_answer)))
+```
+
+```{r, echo=FALSE}
+ggplot(M_s4_frec) +
+  geom_point(mapping = aes(x = block, y = mean_acc, color = factor(condition, levels = c("C-C", "C-1U", "C-4U", "U-U")))) +
+  geom_line(mapping = aes(x = block, y = mean_acc, color = factor(condition, levels = c("C-C", "C-1U", "C-4U", "U-U")))) +
+  geom_errorbar(aes(x= block, y = mean_acc, ymin = mean_acc-se_accuracy, ymax = mean_acc+se_accuracy), color = "black", width=.1,position=position_dodge(0.05)) + 
+  scale_x_continuous(name = "Block") +
+  scale_y_continuous(name="Proportion of probable responses") +
+  labs(title = "Mean proportion of probable responses for the frecuent pairs in Stage 4", color = "Group")+
+  theme_apa()
+```
+
+```{r, include=FALSE}
+#ANOVA
+resp_s4_frec <- stage4_frecuent %>%
+  group_by (pNum, block, condition) %>%
+  summarise(mean_response = mean(prob_response, na.rm = TRUE))
+resp_s4_frec$block <- factor(resp_s4_frec$block)
+resp_s4_frec$condition <- factor(resp_s4_frec$condition)
+resp_s4_frec$pNum <- factor(resp_s4_frec$pNum)
+ANOVA_s4_frec <- aov_car(formula = mean_response ~ condition + Error(pNum/block), data = resp_s4_frec)
+print(ANOVA_s4_frec)
+
+bay_ANOVA_s4_frec <- anovaBF(formula = mean_response ~ condition + block + pNum,
+        data = data.frame(resp_s4_frec),
+        whichRandom = "pNum")
+print(bay_ANOVA_s4_frec)
+bay_ANOVA_s4_frec_int <- bay_ANOVA_s4_frec[4]/bay_ANOVA_s4_frec[3]
+print(bay_ANOVA_s4_frec_int)
+```
+
+```{r, include = FALSE}
+# Marginal means
+ANOVA_s4_block <-emmeans(ANOVA_s4, ~condition|block)
+pw_ANOVA_S4_block <- pairs(ANOVA_s4_block, adj = "bonferroni")
+pw_ANOVA_S4_block<- summary(pw_ANOVA_S4_block)
+print(pw_ANOVA_S4_block)
+```
+
+On the frequent trials (AY-O2, BX - O1) in phase three, the ANOVA showed only a significant effect of the *block* (`r apa(ANOVA_s4_frec, effect = "block" )`, `r report_BF_and_error(bay_ANOVA_s4_frec[1])`), but not of the *group* (`r apa(ANOVA_s4_frec, effect = "condition" )`, `r report_BF_and_error(bay_ANOVA_s4_frec[2])`), nor of their interaction (`r apa(ANOVA_s4_frec, effect = "condition:block")`, `r report_BF_and_error(bay_ANOVA_s4_frec_int[1])`).
+
+## Stage 4 rare trials
+
+```{r, include=FALSE}
+#select the rare trials
+stage4_rare <- filter(stage4, ((cue1 == "A") & (cue2 == "Y")) | ((cue1 == "B") & (cue2 == "X")))
+```
+
+```{r, include=FALSE}
+M_s4_rare <- stage4_rare %>% 
+  group_by(condition, block) %>%
+  summarise(mean_acc = mean(correct_answer, na.rm = TRUE),
+            se_accuracy = sd(correct_answer, na.rm = TRUE)/sqrt(length(correct_answer)))
+```
+
+```{r, echo=FALSE}
+ggplot(M_s4_rare) +
+  geom_point(mapping = aes(x = block, y = mean_acc, color = factor(condition, levels = c("C-C", "C-1U", "C-4U", "U-U")))) +
+  geom_line(mapping = aes(x = block, y = mean_acc, color = factor(condition, levels = c("C-C", "C-1U", "C-4U", "U-U")))) +
+  geom_errorbar(aes(x= block, y = mean_acc, ymin = mean_acc-se_accuracy, ymax = mean_acc+se_accuracy), color = "black", width=.1,position=position_dodge(0.05)) + 
+  scale_x_continuous(name = "Block") +
+  scale_y_continuous(name="Proportion of probable responses") +
+  labs(title = "Infrecuent pairs", color = "Group")+
+  theme_apa()
+```
+
+```{r, include=FALSE}
+#ANOVA
+resp_s4_rare <- stage4_rare %>%
+  group_by (pNum, block, condition) %>%
+  summarise(mean_response = mean(prob_response, na.rm = TRUE))
+resp_s4_rare$block <- factor(resp_s4_rare$block)
+resp_s4_rare$condition <- factor(resp_s4_rare$condition)
+resp_s4_rare$pNum <- factor(resp_s4_rare$pNum)
+ANOVA_s4_rare <- aov_car(formula = mean_response ~ condition + Error(pNum/block), data = resp_s4_rare)
+print(ANOVA_s4_rare)
+
+bay_ANOVA_s4_rare <- anovaBF(formula = mean_response ~ condition + block + pNum,
+        data = data.frame(resp_s4_rare),
+        whichRandom = "pNum")
+print(bay_ANOVA_s4_rare)
+bay_ANOVA_s4_rare_int <- bay_ANOVA_s4_rare[4]/bay_ANOVA_s4_rare[3]
+print(bay_ANOVA_s4_rare_int)
+```
+
+```{r, include=FALSE}
+#Simple comparisons for group
+ANOVA_s4_rare_cond <-emmeans(ANOVA_s4_rare, ~condition)
+pw_ANOVA_s4_rare_cond <- pairs(ANOVA_s4_rare_cond, adj = "bonferroni")
+pw_ANOVA_s4_rare_cond <- summary(pw_ANOVA_s4_rare_cond)
+print(pw_ANOVA_s4_rare_cond)
+```
+
+On the infrequent trials (AY-O2, BX - O1) of the last stage, the ANOVA showed only a significant effect of the *block*, `r apa(ANOVA_s4_rare, effect = "block" )`, `r report_BF_and_error(bay_ANOVA_s4_rare[1])`, but not of the *condition*, `r apa(ANOVA_s4_rare, effect = "condition" )`, `r report_BF_and_error(bay_ANOVA_s4_rare[2])`, nor of the interaction, `r apa(ANOVA_s4_rare, effect = "condition:block")`, `r report_BF_and_error(bay_ANOVA_s4_rare_int[1])`.
